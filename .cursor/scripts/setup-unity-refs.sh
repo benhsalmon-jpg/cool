@@ -19,11 +19,16 @@ REFS_DIR="/opt/unity-refs/engine"
 
 log() { printf '[setup-unity-refs] %s\n' "$*"; }
 
-# 1) Ensure the .NET SDK (Roslyn/csc) is available.
-if ! command -v dotnet >/dev/null 2>&1; then
-  log "Installing .NET SDK 8..."
+# 1) Ensure the .NET SDK (Roslyn/csc) and download tools are available.
+NEED_PKGS=()
+command -v dotnet >/dev/null 2>&1 || NEED_PKGS+=(dotnet-sdk-8.0)
+command -v curl >/dev/null 2>&1 || NEED_PKGS+=(curl)
+command -v xz >/dev/null 2>&1 || NEED_PKGS+=(xz-utils)
+command -v tar >/dev/null 2>&1 || NEED_PKGS+=(tar)
+if [ "${#NEED_PKGS[@]}" -gt 0 ]; then
+  log "Installing prerequisites: ${NEED_PKGS[*]}"
   sudo apt-get update -y
-  sudo apt-get install -y dotnet-sdk-8.0
+  sudo apt-get install -y "${NEED_PKGS[@]}"
 fi
 log "Using dotnet $(dotnet --version)"
 
