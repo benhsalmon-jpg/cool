@@ -94,6 +94,9 @@ public class Inventory : MonoBehaviour
         }
         chestUI.gameObject.SetActive(false);
 
+        if (craftingtableMenu != null)
+            craftingtableMenu.SetActive(false);
+
         ResolveFreezeTargets();
     }
 
@@ -124,10 +127,15 @@ public class Inventory : MonoBehaviour
             }
         }
 
-        // Allow closing chest with Tab or Escape
+        // Allow closing chest / workbench with Tab or Escape
         if (currentChest != null && (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.Escape)))
         {
             CloseChestUI();
+        }
+
+        if (currentStation != null && (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.Escape)))
+        {
+            CloseStationUI();
         }
 
         StartDrag();
@@ -556,16 +564,20 @@ public class Inventory : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Hotbar + bag slots used by crafting (excludes chest UI).
+    /// </summary>
+    public List<Slot> GetPlayerSlots()
+    {
+        return allSlots;
+    }
+
     // Public methods to manage chest interaction
     public void OpenChestUI(StorageChest chest)
     {
         // Close workbench first so freeze state stays consistent
         if (currentStation != null)
-        {
-            CraftingStation station = currentStation;
-            currentStation = null;
-            station.ForceCloseFromInventory();
-        }
+            HideStationMenu(forceClose: true);
 
         currentChest = chest;
         container.SetActive(true);
@@ -573,7 +585,7 @@ public class Inventory : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        DisableOtherMenus();
+        DisableOtherMenus(menuToKeep: null);
         FreezePlayer(true);
     }
 
@@ -595,6 +607,7 @@ public class Inventory : MonoBehaviour
 
     /// <summary>
     /// Same freeze / inventory-open path StorageChest uses, shared with workbenches.
+    /// Shows Inventory.craftingtableMenu (or the station's override) beside the bag.
     /// </summary>
     public void OpenStationUI(CraftingStation station)
     {
@@ -608,10 +621,17 @@ public class Inventory : MonoBehaviour
 
         currentStation = station;
         container.SetActive(true);
+
+        GameObject menu = station.ResolvedStationMenu;
+        if (menu != null)
+            menu.SetActive(true);
+
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        DisableOtherMenus();
+        // Keep the workbench panel visible — previously DisableOtherMenus hid craftingtableMenu
+        // immediately after the station opened it.
+        DisableOtherMenus(menuToKeep: menu);
         FreezePlayer(true);
     }
 
@@ -621,12 +641,7 @@ public class Inventory : MonoBehaviour
             return;
 
         if (currentStation != null)
-        {
-            if (station == null)
-                currentStation.ForceCloseFromInventory();
-
-            currentStation = null;
-        }
+            HideStationMenu(forceClose: station == null);
 
         // Keep inventory open if a chest took over
         if (currentChest == null)
@@ -638,21 +653,36 @@ public class Inventory : MonoBehaviour
         }
     }
 
-    private void DisableOtherMenus()
+    private void HideStationMenu(bool forceClose)
     {
-        if (craftingMenu != null && craftingMenu.activeInHierarchy)
+        if (currentStation == null)
+            return;
+
+        GameObject menu = currentStation.ResolvedStationMenu;
+        if (menu != null)
+            menu.SetActive(false);
+
+        if (forceClose)
+            currentStation.ForceCloseFromInventory();
+
+        currentStation = null;
+    }
+
+    private void DisableOtherMenus(GameObject menuToKeep)
+    {
+        if (craftingMenu != null && craftingMenu != menuToKeep && craftingMenu.activeInHierarchy)
         {
             craftingMenu.SetActive(false);
             Debug.Log("Crafting menu disabled");
         }
 
-        if (armoryMenu != null && armoryMenu.activeInHierarchy)
+        if (armoryMenu != null && armoryMenu != menuToKeep && armoryMenu.activeInHierarchy)
         {
             armoryMenu.SetActive(false);
             Debug.Log("Armory menu disabled");
         }
 
-        if (craftingtableMenu != null && craftingtableMenu.activeInHierarchy)
+        if (craftingtableMenu != null && craftingtableMenu != menuToKeep && craftingtableMenu.activeInHierarchy)
         {
             craftingtableMenu.SetActive(false);
             Debug.Log("Crafting table menu disabled");

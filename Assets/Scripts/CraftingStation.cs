@@ -3,12 +3,19 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine.UI;
 
+/// <summary>
+/// World crafting workbench. Mirrors StorageChest: Inventory owns the shared UI /
+/// freeze path via OpenStationUI / CloseStationUI; this script populates recipes
+/// and consumes / grants items through the player inventory slots.
+/// </summary>
 public class CraftingStation : MonoBehaviour, IInteractable
 {
     [SerializeField] protected List<Recipe> stationRecipes = new List<Recipe>();
+    [Tooltip("Optional override. When empty, uses Inventory.craftingtableMenu.")]
     [SerializeField] protected GameObject stationMenu;
     [SerializeField] protected string stationName = "Crafting Station";
 
+    [Tooltip("Optional override. When empty, uses the Grid under the station menu.")]
     [SerializeField] protected Transform craftingGrid;
     [SerializeField] protected GameObject craftingButtonPrefab;
     [SerializeField] protected GameObject itemNeededUIPrefab;
@@ -16,60 +23,68 @@ public class CraftingStation : MonoBehaviour, IInteractable
     protected Inventory playerInventory;
     protected bool isOpen = false;
 
+    /// <summary>
+    /// Menu Inventory should show/hide for this station (custom override or shared craftingtableMenu).
+    /// </summary>
+    public GameObject ResolvedStationMenu
+    {
+        get
+        {
+            if (stationMenu != null)
+                return stationMenu;
+
+            if (playerInventory != null)
+                return playerInventory.craftingtableMenu;
+
+            return null;
+        }
+    }
+
+    public bool IsOpen => isOpen;
+
     protected virtual void Start()
     {
         playerInventory = Inventory.instance;
         if (playerInventory == null)
         {
             Debug.LogError("Inventory instance not found!");
+            return;
         }
 
-        if (stationMenu != null)
-        {
-            stationMenu.SetActive(false);
-        }
+        ResolveBindings();
     }
 
     public virtual void Interact()
     {
         if (!isOpen)
-        {
             OpenStation();
-        }
         else
-        {
             CloseStation();
-        }
     }
 
     protected virtual void OpenStation()
     {
-        // Mirror StorageChest.OpenChest: open UI, then freeze via Inventory.FreezePlayer
+        if (playerInventory == null)
+            playerInventory = Inventory.instance;
+
+        if (playerInventory == null)
+        {
+            Debug.LogError("Inventory instance not found!");
+            return;
+        }
+
+        ResolveBindings();
+
         isOpen = true;
 
-        if (stationMenu != null)
-        {
-            stationMenu.SetActive(true);
-        }
-
-        DisableOtherMenus();
+        // Same order as StorageChest.OpenChest: hand UI to Inventory, then freeze.
+        playerInventory.OpenStationUI(this);
         PopulateCraftingGrid();
-
-        if (playerInventory != null)
-        {
-            playerInventory.OpenStationUI(this);
-            FreezePlayer(true);
-        }
+        FreezePlayer(true);
     }
 
     protected virtual void CloseStation()
     {
-        // Mirror StorageChest.CloseChest: close UI, then unfreeze via Inventory.FreezePlayer
-        if (stationMenu != null)
-        {
-            stationMenu.SetActive(false);
-        }
-
         if (playerInventory != null)
         {
             playerInventory.CloseStationUI(this);
@@ -81,18 +96,12 @@ public class CraftingStation : MonoBehaviour, IInteractable
 
     /// <summary>
     /// Called by Inventory when the shared UI freeze path closes this station (e.g. Tab/Escape).
+    /// Inventory is responsible for hiding the menu, matching StorageChest.
     /// </summary>
     public virtual void ForceCloseFromInventory()
     {
         isOpen = false;
-
-        if (stationMenu != null)
-        {
-            stationMenu.SetActive(false);
-        }
     }
-
-    public bool IsOpen => isOpen;
 
     protected virtual void FreezePlayer(bool freeze)
     {
@@ -102,61 +111,75 @@ public class CraftingStation : MonoBehaviour, IInteractable
             return;
         }
 
-        // Same helper pattern as StorageChest
         playerInventory.FreezePlayer(freeze);
     }
 
-    protected virtual void Update()
-    {
-        if (isOpen && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Tab)))
-        {
-            CloseStation();
-        }
-    }
-
-    protected virtual void DisableOtherMenus()
+    protected virtual void ResolveBindings()
     {
         if (playerInventory == null)
-        {
-            Debug.LogWarning("Player inventory not found!");
             return;
+
+        if (stationMenu == null)
+            stationMenu = playerInventory.craftingtableMenu;
+
+        if (craftingGrid == null && stationMenu != null)
+        {
+            Transform grid = stationMenu.transform.Find("Grid");
+            if (grid == null)
+            {
+                foreach (Transform child in stationMenu.GetComponentsInChildren<Transform>(true))
+                {
+                    if (child != stationMenu.transform && child.name == "Grid")
+                    {
+                        grid = child;
+                        break;
+                    }
+                }
+            }
+
+            craftingGrid = grid;
         }
 
-        if (playerInventory.craftingMenu != null && playerInventory.craftingMenu.activeInHierarchy)
-        {
-            playerInventory.craftingMenu.SetActive(false);
-            Debug.Log("Crafting menu disabled - Station menu opened");
-        }
+        if (craftingButtonPrefab == null)
+            craftingButtonPrefab = playerInventory.craftingButtonprefab;
 
-        if (playerInventory.armoryMenu != null && playerInventory.armoryMenu.activeInHierarchy)
-        {
-            playerInventory.armoryMenu.SetActive(false);
-            Debug.Log("Armory menu disabled - Station menu opened");
-        }
+        if (itemNeededUIPrefab == null)
+            itemNeededUIPrefab = playerInventory.itemNeededUIPrefab;
+    }
 
-        if (playerInventory.craftingtableMenu != null && playerInventory.craftingtableMenu.activeInHierarchy)
-        {
-            playerInventory.craftingtableMenu.SetActive(false);
-            Debug.Log("Crafting table menu disabled - Station menu opened");
-        }
+    protected virtual IEnumerable<Recipe> GetRecipes()
+    {
+        if (stationRecipes != null && stationRecipes.Count > 0)
+            return stationRecipes;
+
+        if (playerInventory != null && playerInventory.allRecipes != null)
+            return playerInventory.allRecipes;
+
+        return System.Array.Empty<Recipe>();
     }
 
     protected virtual void PopulateCraftingGrid()
     {
-        if (craftingGrid == null)
+        ResolveBindings();
+
+        if (craftingGrid == null || craftingButtonPrefab == null || itemNeededUIPrefab == null)
+        {
+            Debug.LogWarning(stationName + ": crafting UI refs missing (grid/button/ingredient prefab).");
             return;
+        }
 
         for (int i = craftingGrid.childCount - 1; i >= 0; i--)
         {
             Destroy(craftingGrid.GetChild(i).gameObject);
         }
 
-        foreach (Recipe recipe in stationRecipes)
+        foreach (Recipe recipe in GetRecipes())
         {
-            if (!CanCraft(recipe))
-            {
+            if (recipe == null || recipe.result == null)
                 continue;
-            }
+
+            if (!CanCraft(recipe))
+                continue;
 
             GameObject buttonObj = Instantiate(craftingButtonPrefab, craftingGrid);
             Image img = buttonObj.transform.GetChild(0).GetComponent<Image>();
@@ -165,10 +188,18 @@ public class CraftingStation : MonoBehaviour, IInteractable
             Button button = buttonObj.GetComponent<Button>();
             button.interactable = true;
             button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(() => Craft(recipe));
+
+            Recipe captured = recipe;
+            button.onClick.AddListener(() => Craft(captured));
+
+            if (recipe.ingredients == null)
+                continue;
 
             foreach (Ingredient ingredient in recipe.ingredients)
             {
+                if (ingredient == null || ingredient.item == null)
+                    continue;
+
                 GameObject neededItem = Instantiate(itemNeededUIPrefab, buttonObj.transform.GetChild(1));
                 neededItem.GetComponent<Image>().sprite = ingredient.item.icon;
                 neededItem.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "x" + ingredient.amount.ToString();
@@ -178,27 +209,21 @@ public class CraftingStation : MonoBehaviour, IInteractable
 
     protected virtual bool CanCraft(Recipe recipe)
     {
-        foreach (Ingredient ingredient in recipe.ingredients)
-        {
-            int totalFound = 0;
+        if (recipe == null || recipe.ingredients == null)
+            return false;
 
-            foreach (Slot slot in GetAllPlayerSlots())
-            {
-                if (slot.HasItem() && slot.GetItem() == ingredient.item)
-                {
-                    totalFound += slot.GetAmount();
-                }
-            }
+        // Prefer Inventory.CanCraft so station and inventory bag stay in sync.
+        if (playerInventory != null)
+            return playerInventory.CanCraft(recipe);
 
-            if (totalFound < ingredient.amount)
-                return false;
-        }
-
-        return true;
+        return false;
     }
 
     protected virtual void Craft(Recipe recipe)
     {
+        if (playerInventory == null)
+            return;
+
         if (!CanCraft(recipe))
         {
             Debug.Log("Cannot craft recipe: insufficient ingredients");
@@ -216,6 +241,9 @@ public class CraftingStation : MonoBehaviour, IInteractable
     {
         foreach (Ingredient ingredient in recipe.ingredients)
         {
+            if (ingredient == null || ingredient.item == null)
+                continue;
+
             int remaining = ingredient.amount;
 
             foreach (Slot slot in GetAllPlayerSlots())
@@ -245,18 +273,6 @@ public class CraftingStation : MonoBehaviour, IInteractable
             return new List<Slot>();
         }
 
-        List<Slot> allSlots = new List<Slot>();
-
-        if (playerInventory.inventorySlotParent != null)
-        {
-            allSlots.AddRange(playerInventory.inventorySlotParent.GetComponentsInChildren<Slot>());
-        }
-
-        if (playerInventory.hotbarObj != null)
-        {
-            allSlots.AddRange(playerInventory.hotbarObj.GetComponentsInChildren<Slot>());
-        }
-
-        return allSlots;
+        return playerInventory.GetPlayerSlots();
     }
 }
