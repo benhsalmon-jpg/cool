@@ -57,10 +57,15 @@ public class Inventory : MonoBehaviour
     private bool isdragging = false;
 
     private StorageChest currentChest = null;
+    private CraftingStation currentStation = null;
     private CharacterController playerController;
     private bool wasControllerEnabled = false;
     private bool wasMovementScriptEnabled = false;
     private bool wasCameraScriptEnabled = false;
+    private bool isPlayerFrozen = false;
+
+    public bool IsStationOpen => currentStation != null;
+    public bool IsInteractionMenuOpen => currentChest != null || currentStation != null;
 
     private void Awake()
     {
@@ -89,13 +94,7 @@ public class Inventory : MonoBehaviour
         }
         chestUI.gameObject.SetActive(false);
 
-        // Get player controller reference
-        playerController = FindAnyObjectByType<CharacterController>();
-
-        if (playerController == null)
-        {
-            Debug.LogWarning("CharacterController not found in scene!");
-        }
+        ResolveFreezeTargets();
     }
 
     private void Start()
@@ -114,12 +113,14 @@ public class Inventory : MonoBehaviour
     {
         if (Input.GetKeyDown(KeyCode.Tab))
         {
-            // Only close inventory if no chest is open
-            if (currentChest == null)
+            // Don't toggle inventory while a chest or workbench is managing the UI
+            if (currentChest == null && currentStation == null)
             {
-                container.SetActive(!container.activeInHierarchy);
-                Cursor.lockState = Cursor.lockState == CursorLockMode.Locked ? CursorLockMode.None : CursorLockMode.Locked;
-                Cursor.visible = !Cursor.visible;
+                bool opening = !container.activeInHierarchy;
+                container.SetActive(opening);
+                Cursor.lockState = opening ? CursorLockMode.None : CursorLockMode.Locked;
+                Cursor.visible = opening;
+                FreezePlayer(opening);
             }
         }
 
@@ -558,6 +559,14 @@ public class Inventory : MonoBehaviour
     // Public methods to manage chest interaction
     public void OpenChestUI(StorageChest chest)
     {
+        // Close workbench first so freeze state stays consistent
+        if (currentStation != null)
+        {
+            CraftingStation station = currentStation;
+            currentStation = null;
+            station.ForceCloseFromInventory();
+        }
+
         currentChest = chest;
         container.SetActive(true);
         chestUI.gameObject.SetActive(true);
@@ -565,7 +574,6 @@ public class Inventory : MonoBehaviour
         Cursor.visible = true;
 
         DisableOtherMenus();
-        // Freeze player movement
         FreezePlayer(true);
     }
 
@@ -579,10 +587,54 @@ public class Inventory : MonoBehaviour
         chestUI.gameObject.SetActive(false);
         container.SetActive(false);
         Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        FreezePlayer(false);
+    }
+
+    /// <summary>
+    /// Same freeze / inventory-open path StorageChest uses, shared with workbenches.
+    /// </summary>
+    public void OpenStationUI(CraftingStation station)
+    {
+        if (station == null)
+            return;
+
+        if (currentChest != null)
+        {
+            CloseChestUI();
+        }
+
+        currentStation = station;
+        container.SetActive(true);
+        Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        // Unfreeze player movement
-        FreezePlayer(false);
+        DisableOtherMenus();
+        FreezePlayer(true);
+    }
+
+    public void CloseStationUI(CraftingStation station = null)
+    {
+        if (station != null && currentStation != null && currentStation != station)
+            return;
+
+        if (currentStation != null)
+        {
+            if (station == null)
+                currentStation.ForceCloseFromInventory();
+
+            currentStation = null;
+        }
+
+        // Keep inventory open if a chest took over
+        if (currentChest == null)
+        {
+            container.SetActive(false);
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            FreezePlayer(false);
+        }
     }
 
     private void DisableOtherMenus()
@@ -598,33 +650,78 @@ public class Inventory : MonoBehaviour
             armoryMenu.SetActive(false);
             Debug.Log("Armory menu disabled");
         }
+
+        if (craftingtableMenu != null && craftingtableMenu.activeInHierarchy)
+        {
+            craftingtableMenu.SetActive(false);
+            Debug.Log("Crafting table menu disabled");
+        }
+    }
+
+    private void ResolveFreezeTargets()
+    {
+        if (playerController == null)
+            playerController = FindAnyObjectByType<CharacterController>();
+
+        if (playerMovementScript == null)
+        {
+            CharacterMovementController movement = FindAnyObjectByType<CharacterMovementController>();
+            if (movement != null)
+                playerMovementScript = movement;
+        }
+
+        if (cameraScript == null && Camera.main != null)
+        {
+            MonoBehaviour[] behaviours = Camera.main.GetComponentsInParent<MonoBehaviour>(true);
+            foreach (MonoBehaviour behaviour in behaviours)
+            {
+                if (behaviour == null || behaviour == this)
+                    continue;
+
+                string typeName = behaviour.GetType().Name;
+                if (typeName.IndexOf("Look", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || typeName.IndexOf("Camera", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || typeName.IndexOf("Mouse", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    cameraScript = behaviour;
+                    break;
+                }
+            }
+        }
+
+        if (playerController == null)
+            Debug.LogWarning("CharacterController not found in scene!");
+
+        if (playerMovementScript == null)
+            Debug.LogWarning("playerMovementScript is NULL - assign CharacterMovementController on Inventory.");
+
+        if (cameraScript == null)
+            Debug.LogWarning("cameraScript is NULL - assign your camera look script on Inventory.");
     }
 
     public void FreezePlayer(bool freeze)
     {
         Debug.Log("Inventory.FreezePlayer called: " + freeze);
 
-        if (playerController == null)
-        {
-            Debug.LogWarning("CharacterController not found!");
-            return;
-        }
+        ResolveFreezeTargets();
 
         if (freeze)
         {
-            wasControllerEnabled = playerController.enabled;
-            playerController.enabled = false;
-            Debug.Log("Player frozen - Controller disabled");
+            if (isPlayerFrozen)
+                return;
+
+            if (playerController != null)
+            {
+                wasControllerEnabled = playerController.enabled;
+                playerController.enabled = false;
+                Debug.Log("Player frozen - Controller disabled");
+            }
 
             if (playerMovementScript != null)
             {
                 wasMovementScriptEnabled = playerMovementScript.enabled;
                 playerMovementScript.enabled = false;
                 Debug.Log("PlayerMovement script disabled");
-            }
-            else
-            {
-                Debug.LogWarning("playerMovementScript is NULL!");
             }
 
             if (cameraScript != null)
@@ -633,15 +730,19 @@ public class Inventory : MonoBehaviour
                 cameraScript.enabled = false;
                 Debug.Log("Camera script disabled");
             }
-            else
-            {
-                Debug.LogWarning("cameraScript is NULL!");
-            }
+
+            isPlayerFrozen = true;
         }
         else
         {
-            playerController.enabled = wasControllerEnabled;
-            Debug.Log("Player unfrozen - Controller re-enabled");
+            if (!isPlayerFrozen)
+                return;
+
+            if (playerController != null)
+            {
+                playerController.enabled = wasControllerEnabled;
+                Debug.Log("Player unfrozen - Controller re-enabled");
+            }
 
             if (playerMovementScript != null)
             {
@@ -652,6 +753,8 @@ public class Inventory : MonoBehaviour
             {
                 cameraScript.enabled = wasCameraScriptEnabled;
             }
+
+            isPlayerFrozen = false;
         }
     }
 

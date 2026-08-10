@@ -1278,7 +1278,7 @@ MonoBehaviour:
   craftingGrid: {fileID: 1124546177}
   craftingButtonprefab: {fileID: 2382038371180681974, guid: 88bcd41f46dae26449516f8439669fc7, type: 3}
   itemNeededUIPrefab: {fileID: 2366647645056962558, guid: 5fae9ca86fbbc224f944842c32376ad8, type: 3}
-  playerMovementScript: {fileID: 0}
+  playerMovementScript: {fileID: 1237152752}
   cameraScript: {fileID: 0}
 --- !u!224 &327602625 stripped
 RectTransform:
@@ -6045,7 +6045,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f3ab9dd35ccd2db4e88190376249e697, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: '::'
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterMovementController
   moveSpeed: 5
   runSpeed: 8
   showDebugLogs: 1
