@@ -1,0 +1,5 @@
+{
+  "name": "cool — Unity C# compile-check",
+  "user": "ubuntu",
+  "install": "bash .cursor/scripts/setup-unity-refs.sh"
+}
