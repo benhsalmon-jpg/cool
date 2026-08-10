@@ -582,6 +582,7 @@ public class Inventory : MonoBehaviour
         if (currentChest != null)
         {
             currentChest.SaveChestItems();
+            currentChest.ForceCloseFromInventory();
             currentChest = null;
         }
         chestUI.gameObject.SetActive(false);

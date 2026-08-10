@@ -44,6 +44,7 @@ public class CraftingStation : MonoBehaviour, IInteractable
 
     protected virtual void OpenStation()
     {
+        // Mirror StorageChest.OpenChest: open UI, then freeze via Inventory.FreezePlayer
         isOpen = true;
 
         if (stationMenu != null)
@@ -52,20 +53,18 @@ public class CraftingStation : MonoBehaviour, IInteractable
         }
 
         DisableOtherMenus();
+        PopulateCraftingGrid();
 
-        // Same freeze / cursor / inventory-open path used by StorageChest via Inventory.OpenChestUI
         if (playerInventory != null)
         {
             playerInventory.OpenStationUI(this);
+            FreezePlayer(true);
         }
-
-        PopulateCraftingGrid();
     }
 
     protected virtual void CloseStation()
     {
-        isOpen = false;
-
+        // Mirror StorageChest.CloseChest: close UI, then unfreeze via Inventory.FreezePlayer
         if (stationMenu != null)
         {
             stationMenu.SetActive(false);
@@ -74,11 +73,14 @@ public class CraftingStation : MonoBehaviour, IInteractable
         if (playerInventory != null)
         {
             playerInventory.CloseStationUI(this);
+            FreezePlayer(false);
         }
+
+        isOpen = false;
     }
 
     /// <summary>
-    /// Called by Inventory when the shared UI freeze path closes this station (e.g. Tab conflict safety).
+    /// Called by Inventory when the shared UI freeze path closes this station (e.g. Tab/Escape).
     /// </summary>
     public virtual void ForceCloseFromInventory()
     {
@@ -91,6 +93,18 @@ public class CraftingStation : MonoBehaviour, IInteractable
     }
 
     public bool IsOpen => isOpen;
+
+    protected virtual void FreezePlayer(bool freeze)
+    {
+        if (playerInventory == null)
+        {
+            Debug.LogError("Inventory instance not found!");
+            return;
+        }
+
+        // Same helper pattern as StorageChest
+        playerInventory.FreezePlayer(freeze);
+    }
 
     protected virtual void Update()
     {
