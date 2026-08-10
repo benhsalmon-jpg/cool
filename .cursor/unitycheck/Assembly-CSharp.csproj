@@ -1,0 +1,34 @@
+<!--
+  Compile-check project for the game's C# scripts.
+
+  This mirrors what Unity compiles into Assembly-CSharp.dll, but runs headlessly
+  with the Roslyn compiler against the Unity reference assemblies staged in
+  /opt/unity-refs/engine (see .cursor/scripts/setup-unity-refs.sh). It is a fast
+  editor-independent type-check for the gameplay scripts under Assets/.
+
+  Run it with: .cursor/scripts/dev-check.sh
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Assembly-CSharp</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <UnityRefsDir Condition="'$(UnityRefsDir)' == ''">/opt/unity-refs/engine</UnityRefsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildProjectDirectory)/../../Assets/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <UnityDll Include="$(UnityRefsDir)/*.dll" />
+    <Reference Include="@(UnityDll)">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

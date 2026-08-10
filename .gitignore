@@ -1,0 +1,11 @@
+# .NET / Roslyn compile-check build artifacts
+.cursor/unitycheck/bin/
+.cursor/unitycheck/obj/
+
+# Unity-generated folders (not part of this repo)
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
